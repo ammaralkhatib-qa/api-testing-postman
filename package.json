@@ -1,0 +1,21 @@
+﻿{
+  "name": "api-testing-postman",
+  "version": "1.0.0",
+  "description": "Postman collection + Newman runner: API tests for dummyjson.com",
+  "private": true,
+  "license": "MIT",
+  "author": "Ammar Alkhatib",
+  "scripts": {
+    "build:collection": "node scripts/build-collection.js",
+    "test:api": "newman run collections/dummyjson.postman_collection.json -e environments/dummyjson.postman_environment.json --reporters cli,htmlextra --reporter-htmlextra-darkTheme --reporter-htmlextra-showEnvironmentData false --folder Auth --folder Products --folder Carts --folder Users --folder \"Negative & edge\" --reporter-htmlextra-title \"DummyJSON API - functional suite\" --reporter-htmlextra-export reports/functional.html",
+    "test:login": "newman run collections/dummyjson.postman_collection.json -e environments/dummyjson.postman_environment.json --reporters cli,htmlextra --reporter-htmlextra-darkTheme --reporter-htmlextra-showEnvironmentData false --folder \"Data-driven login\" -d data/login-cases.json --reporter-htmlextra-title \"DummyJSON API - data-driven login\" --reporter-htmlextra-export reports/data-driven-login.html",
+    "test:search": "newman run collections/dummyjson.postman_collection.json -e environments/dummyjson.postman_environment.json --reporters cli,htmlextra --reporter-htmlextra-darkTheme --reporter-htmlextra-showEnvironmentData false --folder \"Data-driven search\" -d data/search-cases.csv --reporter-htmlextra-title \"DummyJSON API - data-driven search\" --reporter-htmlextra-export reports/data-driven-search.html",
+    "test": "npm run test:api && npm run test:login && npm run test:search",
+    "screenshot": "node scripts/screenshot-report.js"
+  },
+  "devDependencies": {
+    "newman": "^6.2.3",
+    "newman-reporter-htmlextra": "^1.23.1",
+    "playwright": "^1.65.1"
+  }
+}

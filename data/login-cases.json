@@ -1,0 +1,9 @@
+[
+  { "case": "valid demo user", "username": "emilys", "password": "emilyspass", "expectedStatus": 200, "expectedMessage": "" },
+  { "case": "second demo user", "username": "michaelw", "password": "michaelwpass", "expectedStatus": 200, "expectedMessage": "" },
+  { "case": "wrong password", "username": "emilys", "password": "nope", "expectedStatus": 400, "expectedMessage": "Invalid credentials" },
+  { "case": "unknown user", "username": "ghost_user", "password": "emilyspass", "expectedStatus": 400, "expectedMessage": "Invalid credentials" },
+  { "case": "empty password", "username": "emilys", "password": "", "expectedStatus": 400, "expectedMessage": "Username and password required" },
+  { "case": "empty username", "username": "", "password": "emilyspass", "expectedStatus": 400, "expectedMessage": "Username and password required" },
+  { "case": "password used as username", "username": "emilyspass", "password": "emilys", "expectedStatus": 400, "expectedMessage": "Invalid credentials" }
+]

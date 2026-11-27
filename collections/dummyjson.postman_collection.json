@@ -1,0 +1,2599 @@
+{
+  "info": {
+    "name": "DummyJSON API Tests",
+    "description": "Functional API test suite for https://dummyjson.com (public practice API): auth, products, carts, users, negative and boundary cases, data-driven runs. Run order matters inside a folder: later requests use ids and tokens saved by earlier ones.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "description": "Authentication: happy path, token chaining and negative cases.",
+      "item": [
+        {
+          "name": "Get current user - no token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message says a token is required\", () => {",
+                  "  pm.expect(body.message).to.eql('Access Token is required');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login - valid credentials (saves token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"accessToken\",\"refreshToken\",\"id\",\"username\",\"email\"],\"properties\":{\"accessToken\":{\"type\":\"string\",\"minLength\":20},\"refreshToken\":{\"type\":\"string\",\"minLength\":20},\"id\":{\"type\":\"integer\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Token looks like a JWT (3 dot-separated parts)\", () => {",
+                  "  pm.expect(body.accessToken.split('.')).to.have.lengthOf(3);",
+                  "});",
+                  "pm.test(\"Username echoes the request\", () => {",
+                  "  pm.expect(body.username).to.eql(pm.variables.get('username'));",
+                  "});",
+                  "pm.test(\"Saves accessToken, refreshToken and userId for later requests\", () => {",
+                  "  pm.collectionVariables.set('accessToken', body.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', body.refreshToken);",
+                  "  pm.collectionVariables.set('userId', body.id);",
+                  "  pm.expect(pm.collectionVariables.get('accessToken')).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\",\n  \"expiresInMins\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Get current user - Bearer token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"firstName\",\"lastName\",\"age\",\"email\",\"username\",\"hair\",\"address\",\"company\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"firstName\":{\"type\":\"string\"},\"lastName\":{\"type\":\"string\"},\"age\":{\"type\":\"integer\",\"minimum\":0},\"email\":{\"type\":\"string\",\"pattern\":\"^[^@\\\\s]+@[^@\\\\s]+$\"},\"username\":{\"type\":\"string\"},\"hair\":{\"type\":\"object\",\"required\":[\"color\",\"type\"]},\"address\":{\"type\":\"object\",\"required\":[\"city\",\"country\"]},\"company\":{\"type\":\"object\",\"required\":[\"name\"]}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returned user is the one that logged in (chained userId)\", () => {",
+                  "  pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('userId')));",
+                  "  pm.expect(body.username).to.eql(pm.variables.get('username'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Refresh token - issues a new access token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"accessToken\",\"refreshToken\"]};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"New access token is a non-empty string\", () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\",\n  \"expiresInMins\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login - wrong password -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message is Invalid credentials\", () => {",
+                  "  pm.expect(body.message).to.eql('Invalid credentials');",
+                  "});",
+                  "pm.test(\"No token leaks in an error response\", () => {",
+                  "  pm.expect(body).to.not.have.property('accessToken');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"definitely-wrong\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login - missing password -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message says username and password are required\", () => {",
+                  "  pm.expect(body.message).to.eql('Username and password required');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Get current user - malformed token -> 401",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('accessToken', 'not-a-valid-token');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message says token is invalid or expired\", () => {",
+                  "  pm.expect(body.message).to.match(/Invalid\\/Expired Token/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "description": "Read, paginate, search, sort and simulated writes. DummyJSON does not persist writes, so write tests assert the echoed response.",
+      "item": [
+        {
+          "name": "List products (default page)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Default page size is 30 and total is at least that\", () => {",
+                  "  pm.expect(body.products).to.have.lengthOf(30);",
+                  "  pm.expect(body.limit).to.eql(30);",
+                  "  pm.expect(body.skip).to.eql(0);",
+                  "  pm.expect(body.total).to.be.at.least(30);",
+                  "});",
+                  "pm.test(\"Every product matches the product schema\", () => {",
+                  "  const item = {\"type\":\"object\",\"required\":[\"id\",\"title\",\"description\",\"category\",\"price\",\"rating\",\"stock\",\"sku\",\"reviews\",\"images\",\"thumbnail\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"title\":{\"type\":\"string\",\"minLength\":1},\"description\":{\"type\":\"string\"},\"category\":{\"type\":\"string\"},\"price\":{\"type\":\"number\",\"minimum\":0},\"discountPercentage\":{\"type\":\"number\",\"minimum\":0,\"maximum\":100},\"rating\":{\"type\":\"number\",\"minimum\":0,\"maximum\":5},\"stock\":{\"type\":\"integer\",\"minimum\":0},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"sku\":{\"type\":\"string\"},\"reviews\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"rating\",\"comment\",\"date\",\"reviewerName\",\"reviewerEmail\"],\"properties\":{\"rating\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":5},\"comment\":{\"type\":\"string\"}}}},\"images\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"thumbnail\":{\"type\":\"string\"}}};",
+                  "  body.products.forEach(p => pm.expect(tv4.validate(p, item), JSON.stringify(tv4.error)).to.be.true);",
+                  "});",
+                  "pm.test(\"Product ids are unique\", () => {",
+                  "  const ids = body.products.map(p => p.id);",
+                  "  pm.expect(new Set(ids).size).to.eql(ids.length);",
+                  "});",
+                  "pm.test(\"Saves a product id for chaining\", () => {",
+                  "  pm.collectionVariables.set('productId', body.products[2].id);",
+                  "  pm.collectionVariables.set('productTitle', body.products[2].title);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pagination - page 1 (limit=5, skip=0)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns exactly 5 items and echoes limit/skip\", () => {",
+                  "  pm.expect(body.products).to.have.lengthOf(5);",
+                  "  pm.expect(body.limit).to.eql(5);",
+                  "  pm.expect(body.skip).to.eql(0);",
+                  "});",
+                  "pm.test(\"Field selection returns only id and title\", () => {",
+                  "  body.products.forEach(p => pm.expect(Object.keys(p).sort()).to.eql(['id', 'title']));",
+                  "});",
+                  "pm.test(\"Saves page 1 ids\", () => {",
+                  "  pm.collectionVariables.set('page1Ids', JSON.stringify(body.products.map(p => p.id)));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?limit=5&skip=0&select=id,title",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                },
+                {
+                  "key": "skip",
+                  "value": "0"
+                },
+                {
+                  "key": "select",
+                  "value": "id,title"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pagination - page 2 (limit=5, skip=5) does not overlap page 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns 5 items and echoes skip=5\", () => {",
+                  "  pm.expect(body.products).to.have.lengthOf(5);",
+                  "  pm.expect(body.skip).to.eql(5);",
+                  "});",
+                  "pm.test(\"No id appears on both pages (chained from page 1)\", () => {",
+                  "  const page1 = JSON.parse(pm.collectionVariables.get('page1Ids'));",
+                  "  body.products.forEach(p => pm.expect(page1).to.not.include(p.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?limit=5&skip=5&select=id,title",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                },
+                {
+                  "key": "skip",
+                  "value": "5"
+                },
+                {
+                  "key": "select",
+                  "value": "id,title"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search products (q=phone)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Finds at least one match and respects limit\", () => {",
+                  "  pm.expect(body.total).to.be.above(0);",
+                  "  pm.expect(body.products.length).to.be.within(1, 5);",
+                  "});",
+                  "pm.test(\"Each hit mentions the term in title, description, category, tags or brand\", () => {",
+                  "  body.products.forEach(p => pm.expect(JSON.stringify([p.title, p.description, p.category, p.tags, p.brand]).toLowerCase()).to.include('phone'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/search?q=phone&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "phone"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search products - no match returns empty list",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Zero results, still HTTP 200\", () => {",
+                  "  pm.expect(body.total).to.eql(0);",
+                  "  pm.expect(body.products).to.be.an('array').that.is.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/search?q=zzzzqqxx",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "zzzzqqxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Sort by price ascending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Prices are in non-decreasing order\", () => {",
+                  "  const prices = body.products.map(p => p.price);",
+                  "  pm.expect(prices).to.eql([...prices].sort((a, b) => a - b));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?sortBy=price&order=asc&limit=20&select=price",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "sortBy",
+                  "value": "price"
+                },
+                {
+                  "key": "order",
+                  "value": "asc"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "select",
+                  "value": "price"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Products in a category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"All items belong to the requested category\", () => {",
+                  "  pm.expect(body.products).to.not.be.empty;",
+                  "  body.products.forEach(p => pm.expect(p.category).to.eql('smartphones'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/category/smartphones?select=title,category",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "category",
+                "smartphones"
+              ],
+              "query": [
+                {
+                  "key": "select",
+                  "value": "title,category"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Category list",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"required\":[\"slug\",\"name\",\"url\"]}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Contains smartphones and slugs are unique\", () => {",
+                  "  pm.expect(body.map(c => c.slug)).to.include('smartphones');",
+                  "  pm.expect(new Set(body.map(c => c.slug)).size).to.eql(body.length);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get single product (id chained from list)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"title\",\"description\",\"category\",\"price\",\"rating\",\"stock\",\"sku\",\"reviews\",\"images\",\"thumbnail\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"title\":{\"type\":\"string\",\"minLength\":1},\"description\":{\"type\":\"string\"},\"category\":{\"type\":\"string\"},\"price\":{\"type\":\"number\",\"minimum\":0},\"discountPercentage\":{\"type\":\"number\",\"minimum\":0,\"maximum\":100},\"rating\":{\"type\":\"number\",\"minimum\":0,\"maximum\":5},\"stock\":{\"type\":\"integer\",\"minimum\":0},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"sku\":{\"type\":\"string\"},\"reviews\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"rating\",\"comment\",\"date\",\"reviewerName\",\"reviewerEmail\"],\"properties\":{\"rating\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":5},\"comment\":{\"type\":\"string\"}}}},\"images\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"thumbnail\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Id and title match the list response\", () => {",
+                  "  pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('productId')));",
+                  "  pm.expect(body.title).to.eql(pm.collectionVariables.get('productTitle'));",
+                  "});",
+                  "pm.test(\"Discounted price logic is sane\", () => {",
+                  "  pm.expect(body.price).to.be.above(0);",
+                  "  pm.expect(body.stock).to.be.at.least(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get single product - unknown id -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message names the missing id\", () => {",
+                  "  pm.expect(body.message).to.eql(\"Product with id '999999' not found\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "999999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add product (simulated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"title\",\"price\"],\"properties\":{\"id\":{\"type\":\"integer\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Echoes the submitted fields and assigns a new id\", () => {",
+                  "  pm.expect(body.title).to.eql('QA Practice Keyboard');",
+                  "  pm.expect(body.price).to.eql(49.5);",
+                  "  pm.expect(body.id).to.be.above(194);",
+                  "});",
+                  "pm.test(\"Saves new id\", () => {",
+                  "  pm.collectionVariables.set('newProductId', body.id);",
+                  "});",
+                  "pm.test(\"Simulated write is not persisted: the new id is not retrievable (verified in the next request)\", () => {",
+                  "  pm.expect(pm.collectionVariables.get('newProductId')).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "add"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"QA Practice Keyboard\",\n  \"price\": 49.5,\n  \"category\": \"accessories\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Added product is not persisted (simulation) -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"DummyJSON does not store writes\", () => {",
+                  "  pm.expect(body.message).to.include('not found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{newProductId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{newProductId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update product (simulated PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"title\",\"price\"]};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Response reflects the changed fields, keeps the id\", () => {",
+                  "  pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('productId')));",
+                  "  pm.expect(body.title).to.eql('Updated By Newman');",
+                  "  pm.expect(body.price).to.eql(12.34);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated By Newman\",\n  \"price\": 12.34\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete product (simulated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"title\",\"description\",\"category\",\"price\",\"rating\",\"stock\",\"sku\",\"reviews\",\"images\",\"thumbnail\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"title\":{\"type\":\"string\",\"minLength\":1},\"description\":{\"type\":\"string\"},\"category\":{\"type\":\"string\"},\"price\":{\"type\":\"number\",\"minimum\":0},\"discountPercentage\":{\"type\":\"number\",\"minimum\":0,\"maximum\":100},\"rating\":{\"type\":\"number\",\"minimum\":0,\"maximum\":5},\"stock\":{\"type\":\"integer\",\"minimum\":0},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"sku\":{\"type\":\"string\"},\"reviews\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"rating\",\"comment\",\"date\",\"reviewerName\",\"reviewerEmail\"],\"properties\":{\"rating\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":5},\"comment\":{\"type\":\"string\"}}}},\"images\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"thumbnail\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Marked as deleted with a timestamp\", () => {",
+                  "  pm.expect(body.isDeleted).to.be.true;",
+                  "  pm.expect(new Date(body.deletedOn).toString()).to.not.eql('Invalid Date');",
+                  "  pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('productId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Carts",
+      "description": "Cart reads, arithmetic consistency, simulated writes and error handling.",
+      "item": [
+        {
+          "name": "List carts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"carts\",\"total\",\"skip\",\"limit\"],\"properties\":{\"carts\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns 5 carts\", () => {",
+                  "  pm.expect(body.carts).to.have.lengthOf(5);",
+                  "});",
+                  "pm.test(\"Every cart matches the cart schema\", () => {",
+                  "  const item = {\"type\":\"object\",\"required\":[\"id\",\"products\",\"total\",\"discountedTotal\",\"userId\",\"totalProducts\",\"totalQuantity\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"total\":{\"type\":\"number\"},\"discountedTotal\":{\"type\":\"number\"},\"userId\":{\"type\":\"integer\"},\"totalProducts\":{\"type\":\"integer\"},\"totalQuantity\":{\"type\":\"integer\"},\"products\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"required\":[\"id\",\"title\",\"price\",\"quantity\",\"total\",\"discountPercentage\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"price\":{\"type\":\"number\"},\"quantity\":{\"type\":\"integer\",\"minimum\":1}}}}}};",
+                  "  body.carts.forEach(c => pm.expect(tv4.validate(c, item), JSON.stringify(tv4.error)).to.be.true);",
+                  "});",
+                  "pm.test(\"Saves a cart id for chaining\", () => {",
+                  "  pm.collectionVariables.set('cartId', body.carts[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/carts?limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get single cart (id chained from list)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"products\",\"total\",\"discountedTotal\",\"userId\",\"totalProducts\",\"totalQuantity\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"total\":{\"type\":\"number\"},\"discountedTotal\":{\"type\":\"number\"},\"userId\":{\"type\":\"integer\"},\"totalProducts\":{\"type\":\"integer\"},\"totalQuantity\":{\"type\":\"integer\"},\"products\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"required\":[\"id\",\"title\",\"price\",\"quantity\",\"total\",\"discountPercentage\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"price\":{\"type\":\"number\"},\"quantity\":{\"type\":\"integer\",\"minimum\":1}}}}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Id matches\", () => {",
+                  "  pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('cartId')));",
+                  "});",
+                  "pm.test(\"Line totals equal price x quantity (2-decimal rounding)\", () => {",
+                  "  body.products.forEach(l => pm.expect(l.total).to.be.closeTo(l.price * l.quantity, 0.01));",
+                  "});",
+                  "pm.test(\"totalQuantity equals the sum of line quantities\", () => {",
+                  "  pm.expect(body.totalQuantity).to.eql(body.products.reduce((s, l) => s + l.quantity, 0));",
+                  "  pm.expect(body.totalProducts).to.eql(body.products.length);",
+                  "});",
+                  "pm.test(\"Discounted total never exceeds total\", () => {",
+                  "  pm.expect(body.discountedTotal).to.be.at.most(body.total);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/carts/{{cartId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts",
+                "{{cartId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Carts of the logged-in user (userId chained from login)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"carts\",\"total\",\"skip\",\"limit\"],\"properties\":{\"carts\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"All carts belong to that user\", () => {",
+                  "  body.carts.forEach(c => pm.expect(c.userId).to.eql(Number(pm.collectionVariables.get('userId'))));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/carts/user/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts",
+                "user",
+                "{{userId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add cart (simulated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"products\",\"total\",\"discountedTotal\",\"userId\",\"totalProducts\",\"totalQuantity\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"total\":{\"type\":\"number\"},\"discountedTotal\":{\"type\":\"number\"},\"userId\":{\"type\":\"integer\"},\"totalProducts\":{\"type\":\"integer\"},\"totalQuantity\":{\"type\":\"integer\"},\"products\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"required\":[\"id\",\"title\",\"price\",\"quantity\",\"total\",\"discountPercentage\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"price\":{\"type\":\"number\"},\"quantity\":{\"type\":\"integer\",\"minimum\":1}}}}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Two lines, quantities preserved, owned by the user\", () => {",
+                  "  pm.expect(body.products).to.have.lengthOf(2);",
+                  "  pm.expect(body.products.map(l => l.quantity)).to.eql([4, 1]);",
+                  "  pm.expect(body.userId).to.eql(Number(pm.collectionVariables.get('userId')));",
+                  "});",
+                  "pm.test(\"Line totals equal price x quantity (2-decimal rounding)\", () => {",
+                  "  body.products.forEach(l => pm.expect(l.total).to.be.closeTo(l.price * l.quantity, 0.01));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/carts/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts",
+                "add"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"products\": [\n    {\n      \"id\": 144,\n      \"quantity\": 4\n    },\n    {\n      \"id\": 98,\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update cart - merge a product (simulated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"products\",\"total\"]};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Merged line is present and original lines are kept\", () => {",
+                  "  pm.expect(body.products.map(l => l.id)).to.include(1);",
+                  "  pm.expect(body.products.length).to.be.above(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/carts/{{cartId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts",
+                "{{cartId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merge\": true,\n  \"products\": [\n    {\n      \"id\": 1,\n      \"quantity\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete cart (simulated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"products\",\"total\",\"discountedTotal\",\"userId\",\"totalProducts\",\"totalQuantity\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"total\":{\"type\":\"number\"},\"discountedTotal\":{\"type\":\"number\"},\"userId\":{\"type\":\"integer\"},\"totalProducts\":{\"type\":\"integer\"},\"totalQuantity\":{\"type\":\"integer\"},\"products\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"required\":[\"id\",\"title\",\"price\",\"quantity\",\"total\",\"discountPercentage\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"price\":{\"type\":\"number\"},\"quantity\":{\"type\":\"integer\",\"minimum\":1}}}}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Marked as deleted\", () => {",
+                  "  pm.expect(body.isDeleted).to.be.true;",
+                  "  pm.expect(body).to.have.property('deletedOn');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/carts/{{cartId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts",
+                "{{cartId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get cart - unknown id -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message names the missing cart\", () => {",
+                  "  pm.expect(body.message).to.eql(\"Cart with id '0' not found\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/carts/0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts",
+                "0"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add cart - missing userId -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message says user id is required\", () => {",
+                  "  pm.expect(body.message).to.eql('User id is required');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/carts/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts",
+                "add"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"products\": [\n    {\n      \"id\": 1,\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "description": "User reads with filtering, sorting and searching.",
+      "item": [
+        {
+          "name": "List users (paged)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"users\",\"total\",\"skip\",\"limit\"],\"properties\":{\"users\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns 10 users starting at skip 20\", () => {",
+                  "  pm.expect(body.users).to.have.lengthOf(10);",
+                  "  pm.expect(body.skip).to.eql(20);",
+                  "});",
+                  "pm.test(\"Every user matches the user schema\", () => {",
+                  "  const item = {\"type\":\"object\",\"required\":[\"id\",\"firstName\",\"lastName\",\"age\",\"email\",\"username\",\"hair\",\"address\",\"company\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"firstName\":{\"type\":\"string\"},\"lastName\":{\"type\":\"string\"},\"age\":{\"type\":\"integer\",\"minimum\":0},\"email\":{\"type\":\"string\",\"pattern\":\"^[^@\\\\s]+@[^@\\\\s]+$\"},\"username\":{\"type\":\"string\"},\"hair\":{\"type\":\"object\",\"required\":[\"color\",\"type\"]},\"address\":{\"type\":\"object\",\"required\":[\"city\",\"country\"]},\"company\":{\"type\":\"object\",\"required\":[\"name\"]}}};",
+                  "  body.users.forEach(u => pm.expect(tv4.validate(u, item), JSON.stringify(tv4.error)).to.be.true);",
+                  "});",
+                  "pm.test(\"Saves a user id for chaining\", () => {",
+                  "  pm.collectionVariables.set('listedUserId', body.users[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users?limit=10&skip=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "skip",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get single user (id chained from list)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"id\",\"firstName\",\"lastName\",\"age\",\"email\",\"username\",\"hair\",\"address\",\"company\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"firstName\":{\"type\":\"string\"},\"lastName\":{\"type\":\"string\"},\"age\":{\"type\":\"integer\",\"minimum\":0},\"email\":{\"type\":\"string\",\"pattern\":\"^[^@\\\\s]+@[^@\\\\s]+$\"},\"username\":{\"type\":\"string\"},\"hair\":{\"type\":\"object\",\"required\":[\"color\",\"type\"]},\"address\":{\"type\":\"object\",\"required\":[\"city\",\"country\"]},\"company\":{\"type\":\"object\",\"required\":[\"name\"]}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Id matches the listed user\", () => {",
+                  "  pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('listedUserId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{listedUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{listedUserId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Filter users by hair colour",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"users\",\"total\",\"skip\",\"limit\"],\"properties\":{\"users\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Every returned user has brown hair and total matches\", () => {",
+                  "  pm.expect(body.users).to.not.be.empty;",
+                  "  body.users.forEach(u => pm.expect(u.hair.color).to.eql('Brown'));",
+                  "  pm.expect(body.total).to.eql(body.users.length);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/filter?key=hair.color&value=Brown&select=firstName,hair",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "filter"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "hair.color"
+                },
+                {
+                  "key": "value",
+                  "value": "Brown"
+                },
+                {
+                  "key": "select",
+                  "value": "firstName,hair"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Filter users - no match returns empty list",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"users\",\"total\",\"skip\",\"limit\"],\"properties\":{\"users\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Zero results, still HTTP 200\", () => {",
+                  "  pm.expect(body.total).to.eql(0);",
+                  "  pm.expect(body.users).to.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/filter?key=hair.color&value=Neon",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "filter"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "hair.color"
+                },
+                {
+                  "key": "value",
+                  "value": "Neon"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Sort users by age descending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"users\",\"total\",\"skip\",\"limit\"],\"properties\":{\"users\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Ages are in non-increasing order\", () => {",
+                  "  const ages = body.users.map(u => u.age);",
+                  "  pm.expect(ages).to.eql([...ages].sort((a, b) => b - a));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users?sortBy=age&order=desc&limit=25&select=firstName,age",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "sortBy",
+                  "value": "age"
+                },
+                {
+                  "key": "order",
+                  "value": "desc"
+                },
+                {
+                  "key": "limit",
+                  "value": "25"
+                },
+                {
+                  "key": "select",
+                  "value": "firstName,age"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Sort users by first name ascending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"users\",\"total\",\"skip\",\"limit\"],\"properties\":{\"users\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"First names are alphabetical\", () => {",
+                  "  const names = body.users.map(u => u.firstName);",
+                  "  pm.expect(names).to.eql([...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users?sortBy=firstName&order=asc&limit=25&select=firstName",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "sortBy",
+                  "value": "firstName"
+                },
+                {
+                  "key": "order",
+                  "value": "asc"
+                },
+                {
+                  "key": "limit",
+                  "value": "25"
+                },
+                {
+                  "key": "select",
+                  "value": "firstName"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search users (q=Emily)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"users\",\"total\",\"skip\",\"limit\"],\"properties\":{\"users\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Includes Emily and every hit contains the term\", () => {",
+                  "  pm.expect(body.users.length).to.be.above(0);",
+                  "  body.users.forEach(u => pm.expect(JSON.stringify(u)).to.include('Emily'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/search?q=Emily&select=firstName,lastName",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Emily"
+                },
+                {
+                  "key": "select",
+                  "value": "firstName,lastName"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get user - unknown id -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message names the missing user\", () => {",
+                  "  pm.expect(body.message).to.eql(\"User with id '0' not found\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "0"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative & edge",
+      "description": "Invalid ids, wrong types, boundaries and hostile input.",
+      "item": [
+        {
+          "name": "Product id is text -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message names the bad id\", () => {",
+                  "  pm.expect(body.message).to.include(\"'abc'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "abc"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Product id is negative -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message names the bad id\", () => {",
+                  "  pm.expect(body.message).to.include(\"'-1'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "-1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "User id is text -> 400 (not 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message says the id is invalid\", () => {",
+                  "  pm.expect(body.message).to.eql(\"Invalid user id 'abc'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "abc"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Carts of unknown user -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message names the missing user\", () => {",
+                  "  pm.expect(body.message).to.include(\"'9999'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/carts/user/9999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "carts",
+                "user",
+                "9999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "limit is negative -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message explains the limit rule\", () => {",
+                  "  pm.expect(body.message).to.eql(\"Invalid 'limit' - should be a positive number\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?limit=-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "-1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "limit is text -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message explains the limit rule\", () => {",
+                  "  pm.expect(body.message).to.include(\"'limit'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?limit=abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "abc"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "skip is negative -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message explains the skip rule\", () => {",
+                  "  pm.expect(body.message).to.include(\"'skip'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?skip=-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "skip",
+                  "value": "-1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Boundary: limit=0 returns every product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"limit=0 means \\\"no limit\\\": all products returned\", () => {",
+                  "  pm.expect(body.products).to.have.lengthOf(body.total);",
+                  "  pm.expect(body.limit).to.eql(body.total);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?limit=0&select=id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "0"
+                },
+                {
+                  "key": "select",
+                  "value": "id"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Boundary: limit=1000 is capped at the total",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returned count never exceeds total\", () => {",
+                  "  pm.expect(body.products.length).to.be.at.most(body.total);",
+                  "  pm.expect(body.limit).to.eql(body.total);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?limit=1000&select=id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1000"
+                },
+                {
+                  "key": "select",
+                  "value": "id"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Boundary: limit=1 returns a single item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Exactly one product\", () => {",
+                  "  pm.expect(body.products).to.have.lengthOf(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?limit=1&select=id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1"
+                },
+                {
+                  "key": "select",
+                  "value": "id"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Boundary: skip beyond the end returns an empty page",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Empty page but total is still reported\", () => {",
+                  "  pm.expect(body.products).to.be.empty;",
+                  "  pm.expect(body.total).to.be.above(0);",
+                  "  pm.expect(body.skip).to.eql(100000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?limit=5&skip=100000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                },
+                {
+                  "key": "skip",
+                  "value": "100000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unknown sortBy field is ignored",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Request still succeeds with 3 items\", () => {",
+                  "  pm.expect(body.products).to.have.lengthOf(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?sortBy=nonsense&limit=3&select=id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "sortBy",
+                  "value": "nonsense"
+                },
+                {
+                  "key": "limit",
+                  "value": "3"
+                },
+                {
+                  "key": "select",
+                  "value": "id"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search with injection-style input is handled safely",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"No error, no results, no stack trace in the body\", () => {",
+                  "  pm.expect(body.total).to.eql(0);",
+                  "  pm.expect(pm.response.text()).to.not.match(/error|exception|stack/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/search?q=%27%3B%20DROP%20TABLE%20products--",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "%27%3B%20DROP%20TABLE%20products--"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update unknown product -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message names the missing id\", () => {",
+                  "  pm.expect(body.message).to.include(\"'999999'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "999999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete unknown product -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"message\"],\"properties\":{\"message\":{\"type\":\"string\"}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Message names the missing id\", () => {",
+                  "  pm.expect(body.message).to.include(\"'999999'\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "999999"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Data-driven login",
+      "description": "Run with data/login-cases.json (one iteration per row).",
+      "item": [
+        {
+          "name": "Login case from data file",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('username', pm.iterationData.get('username'));",
+                  "pm.variables.set('password', pm.iterationData.get('password'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Status matches expectedStatus column\", () => {",
+                  "  pm.expect(pm.response.code).to.eql(Number(pm.iterationData.get('expectedStatus')));",
+                  "});",
+                  "pm.test(\"Outcome matches the case: token or the expected message\", () => {",
+                  "  const expectedMessage = pm.iterationData.get('expectedMessage');",
+                  "  if (expectedMessage) { pm.expect(body.message).to.eql(expectedMessage); pm.expect(body).to.not.have.property('accessToken'); }",
+                  "  else { pm.expect(body.accessToken).to.be.a('string').and.not.empty; }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Data-driven search",
+      "description": "Run with data/search-cases.csv (one iteration per row).",
+      "item": [
+        {
+          "name": "Search case from data file",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('q', encodeURIComponent(pm.iterationData.get('q')));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time within budget', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.variables.get('maxResponseMs'))));",
+                  "pm.test('Content-Type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "const schema = {\"type\":\"object\",\"required\":[\"products\",\"total\",\"skip\",\"limit\"],\"properties\":{\"products\":{\"type\":\"array\"},\"total\":{\"type\":\"integer\",\"minimum\":0},\"skip\":{\"type\":\"integer\",\"minimum\":0},\"limit\":{\"type\":\"integer\",\"minimum\":0}}};",
+                  "pm.test('Body matches JSON schema', () => pm.response.to.have.jsonSchema(schema));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Total is inside the expected range for this term\", () => {",
+                  "  const min = Number(pm.iterationData.get('minTotal'));",
+                  "  const max = Number(pm.iterationData.get('maxTotal'));",
+                  "  pm.expect(body.total, 'total for q=' + pm.iterationData.get('q')).to.be.within(min, max);",
+                  "});",
+                  "pm.test(\"Page never exceeds the limit and is consistent with total\", () => {",
+                  "  pm.expect(body.products.length).to.be.at.most(5);",
+                  "  pm.expect(body.products.length).to.be.at.most(body.total);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/search?q={{q}}&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{q}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "productId",
+      "value": ""
+    },
+    {
+      "key": "productTitle",
+      "value": ""
+    },
+    {
+      "key": "newProductId",
+      "value": ""
+    },
+    {
+      "key": "cartId",
+      "value": ""
+    },
+    {
+      "key": "listedUserId",
+      "value": ""
+    },
+    {
+      "key": "page1Ids",
+      "value": ""
+    }
+  ]
+}
