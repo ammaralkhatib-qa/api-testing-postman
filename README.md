@@ -1,6 +1,6 @@
 # api-testing-postman
 
-[![API tests](https://github.com/3mmario/api-testing-postman/actions/workflows/api-tests.yml/badge.svg)](https://github.com/3mmario/api-testing-postman/actions/workflows/api-tests.yml)
+[![API tests](https://github.com/ammaralkhatib-qa/api-testing-postman/actions/workflows/api-tests.yml/badge.svg)](https://github.com/ammaralkhatib-qa/api-testing-postman/actions/workflows/api-tests.yml)
 
 API test suite for the public practice REST API [dummyjson.com](https://dummyjson.com), built as a **Postman collection (v2.1)** and run headlessly with **Newman** locally and in **GitHub Actions** (on every push, pull request and nightly).
 
